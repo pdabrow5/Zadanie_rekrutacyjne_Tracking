@@ -3,6 +3,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 from math import atan2
 
+# My implementation of Extended Kalman Filter
+from EKF import ExtendedKalmanFilter
+
 
 # Helper constants
 PI = np.pi
@@ -164,6 +167,31 @@ if (__name__ == "__main__"):
             ]
         curr_step += 1
 
+    # Create Extended Kalman Filter instance @TODO - initialize using values obtained from simulated measurements, not real data
+    initial_state = np.array([OBJECT_POSITION_X, OBJECT_POSITION_Y, FIRST_PHASE_VELOCITY, 0.0, OBJECT_HEADING_ANGLE, 0.0])
+    initial_covariance = np.eye(6) * 1.0
+    process_noise_cov = np.eye(6) * 0.002
+    process_noise_cov[4,4] = 0.00000005  # Lower process noise for heading angle
+    process_noise_cov[5,5] = 0.00000005  # Lower process noise for angular velocity
+
+    R = np.array([[DISTANCE_NOISE_STDDEV**2, 0],
+                  [0, ANGLE_NOISE_STDDEV**2]])
+    ekf = ExtendedKalmanFilter(initial_state, initial_covariance, process_noise_cov)
+
+    estimated_states = np.zeros((radar_measurements.shape[0], 6))
+    estimated_states[0] = initial_state
+    file = open("estimates.log", "w")
+    file.write(f"# Time [s], Estimated X Position [m], Estimated Y Position [m]\n")
+    for i in range(1, radar_measurements.shape[0]):
+        z = radar_measurements[i,1:]
+        ekf.predict(MEASUREMENT_INTERVAL)
+        ekf.update(z, R)
+        # For demonstration, print the estimated state
+        estimated_state = ekf.get_state()
+        estimated_states[i] = estimated_state
+        file.write(f"{radar_measurements[i,0]:.2f}, {estimated_state[0]:.3f}, {estimated_state[1]:.3f}\n")
+    file.close()
+
     file = open("simulation.log", "w")
     file.write(f"# Time [s], Object X Position [m], Object Y Position [m], Object velocity [m/s], Object acceleration [m/s^2], Object heading angle [rad], Object angular velocity [rad/s]\n")
     for i in range(object_positions.shape[0]):
@@ -179,6 +207,7 @@ if (__name__ == "__main__"):
 
     plt.plot(object_positions[:,1], object_positions[:,2], 'o', label="True Position", markersize=0.1)
     plt.plot(radar_converted_measurements[:,1], radar_converted_measurements[:,2], 'o', label="Radar Measurements", markersize=1)
+    plt.plot(estimated_states[:,0], estimated_states[:, 1], 'o', label="Estimated Position", markersize=2)
 
     # draw circle for second phase
     # circle = plt.Circle((495.795 + 500.0, 550), SECOND_PHASE_RADIUS, color='r', fill=False, linestyle='--', label="Circular Path")
