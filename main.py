@@ -49,6 +49,19 @@ DISTANCE_NOISE_STDDEV = 2.0  #[M]
 ANGLE_NOISE_STDDEV = 3.0 * DEG_TO_RAD  #[RAD]
 MEASUREMENT_INTERVAL = 0.060  #[S]
 
+
+# EKF settings
+
+# Process noise covariance - tuning parameters
+PNC_0_0 = 0.002 #Position X
+PNC_1_1 = 0.002 #Position Y
+PNC_2_2 = 0.002 #Velocity
+PNC_3_3 = 0.002 #Acceleration
+PNC_4_4 = 0.000000001 #Heading angle
+PNC_5_5 = 0.00000002 #Angular velocity
+# PNC_4_4 = 0.00000005 #Heading angle
+# PNC_5_5 = 0.00000005 #Angular velocity
+
 class MovingObject:
     def __init__(self, pos_x, pos_y, velocity, acceleration, heading_angle, angular_velocity):
         self.pos_x = pos_x
@@ -111,8 +124,7 @@ class Radar:
 
         return noisy_distance, noisy_angle
     
-if (__name__ == "__main__"):
-
+def Simulation():
     curr_step = 0
     moving_object = MovingObject(OBJECT_POSITION_X,
                                 OBJECT_POSITION_Y,
@@ -166,13 +178,30 @@ if (__name__ == "__main__"):
                 distance * np.sin(angle)
             ]
         curr_step += 1
+    return object_positions, radar_measurements, radar_converted_measurements
+    
+if (__name__ == "__main__"):
+
+    # Run simulation and overwrite data in CSV files
+    # object_positions, radar_measurements, radar_converted_measurements = Simulation()
+    # np.savetxt("object_positions.csv", object_positions, delimiter=",")
+    # np.savetxt("radar_measurements.csv", radar_measurements, delimiter=",")
+    # np.savetxt("radar_converted_measurements.csv", radar_converted_measurements, delimiter=",")
+
+    object_positions = np.genfromtxt("object_positions.csv", delimiter=",")
+    radar_measurements = np.genfromtxt("radar_measurements.csv", delimiter=",")
+    radar_converted_measurements = np.genfromtxt("radar_converted_measurements.csv", delimiter=",")
 
     # Create Extended Kalman Filter instance @TODO - initialize using values obtained from simulated measurements, not real data
     initial_state = np.array([OBJECT_POSITION_X, OBJECT_POSITION_Y, FIRST_PHASE_VELOCITY, 0.0, OBJECT_HEADING_ANGLE, 0.0])
     initial_covariance = np.eye(6) * 1.0
-    process_noise_cov = np.eye(6) * 0.002
-    process_noise_cov[4,4] = 0.00000005  # Lower process noise for heading angle
-    process_noise_cov[5,5] = 0.00000005  # Lower process noise for angular velocity
+    process_noise_cov = np.zeros((6,6))
+    process_noise_cov[0,0] = PNC_0_0
+    process_noise_cov[1,1] = PNC_1_1
+    process_noise_cov[2,2] = PNC_2_2
+    process_noise_cov[3,3] = PNC_3_3
+    process_noise_cov[4,4] = PNC_4_4
+    process_noise_cov[5,5] = PNC_5_5
 
     R = np.array([[DISTANCE_NOISE_STDDEV**2, 0],
                   [0, ANGLE_NOISE_STDDEV**2]])
@@ -180,44 +209,29 @@ if (__name__ == "__main__"):
 
     estimated_states = np.zeros((radar_measurements.shape[0], 6))
     estimated_states[0] = initial_state
-    file = open("estimates.log", "w")
-    file.write(f"# Time [s], Estimated X Position [m], Estimated Y Position [m]\n")
     for i in range(1, radar_measurements.shape[0]):
         z = radar_measurements[i,1:]
         ekf.predict(MEASUREMENT_INTERVAL)
         ekf.update(z, R)
-        # For demonstration, print the estimated state
         estimated_state = ekf.get_state()
         estimated_states[i] = estimated_state
-        file.write(f"{radar_measurements[i,0]:.2f}, {estimated_state[0]:.3f}, {estimated_state[1]:.3f}\n")
-    file.close()
+    np.savetxt("estimated_states.csv", estimated_states, delimiter=",")
 
-    file = open("simulation.log", "w")
-    file.write(f"# Time [s], Object X Position [m], Object Y Position [m], Object velocity [m/s], Object acceleration [m/s^2], Object heading angle [rad], Object angular velocity [rad/s]\n")
-    for i in range(object_positions.shape[0]):
-        file.write(f"{object_positions[i,0]:.3f}, {object_positions[i,1]:.3f}, {object_positions[i,2]:.3f}, {object_positions[i,3]:.3f} , {object_positions[i,4]:.3f} , {object_positions[i,5]:.3f} , {object_positions[i,6]:.3f}\n")
-    file.close()
 
-    file = open("radar_measurements.log", "w")
-    file.write(f"# Time [s], Measured Distance [m], Measured Angle [rad], True Distance [m], True Angle [rad]\n")
-    for i in range(radar_measurements.shape[0] - 1):
-        j = i * int((MEASUREMENT_INTERVAL / TIME_STEP))
-        file.write(f"{radar_measurements[i,0]:.3f}, {radar_measurements[i,1]:.3f}, {radar_measurements[i,2]:.3f}, {(object_positions[j,1]**2 + object_positions[j,2]**2)**0.5:.3f}, {atan2(object_positions[j,2], object_positions[j,1]):.3f}\n")
-    file.close()
+    # Plot results
+    plt.plot(radar_converted_measurements[:,1], radar_converted_measurements[:,2], 'o', label="Radar Measurements", markersize=0.5, color='orange')
+    plt.plot(estimated_states[:,0], estimated_states[:, 1], 'o', label="Estimated Position", markersize=1, color='red')
+    plt.plot(object_positions[:,1], object_positions[:,2], '--', label="True Position", markersize=0.1, alpha=0.7, color='blue')
 
-    plt.plot(object_positions[:,1], object_positions[:,2], 'o', label="True Position", markersize=0.1)
-    plt.plot(radar_converted_measurements[:,1], radar_converted_measurements[:,2], 'o', label="Radar Measurements", markersize=1)
-    plt.plot(estimated_states[:,0], estimated_states[:, 1], 'o', label="Estimated Position", markersize=2)
 
-    # draw circle for second phase
+    # draw circle for second phase to show error in simulated trajectory
     # circle = plt.Circle((495.795 + 500.0, 550), SECOND_PHASE_RADIUS, color='r', fill=False, linestyle='--', label="Circular Path")
     # plt.gca().add_artist(circle)
-    plt.xlim(0, 1100)
-    plt.ylim(0, 1100)
+    plt.xlim(0, 1000)
+    plt.ylim(0, 1200)
     plt.xlabel("X Position [m]")
     plt.ylabel("Y Position [m]")
     plt.title("Object True Position and Radar Measurements")
     plt.legend()
+    plt.savefig("tracking_results.png", dpi=600)
     plt.show()
-    print("Matplotlib version:", matplotlib.__version__)
-    print("NumPy version:", np.__version__)
