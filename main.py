@@ -184,13 +184,13 @@ if (__name__ == "__main__"):
 
     # Run simulation and overwrite data in CSV files
     # object_positions, radar_measurements, radar_converted_measurements = Simulation()
-    # np.savetxt("object_positions.csv", object_positions, delimiter=",")
-    # np.savetxt("radar_measurements.csv", radar_measurements, delimiter=",")
-    # np.savetxt("radar_converted_measurements.csv", radar_converted_measurements, delimiter=",")
+    # np.savetxt("SimData/object_positions.csv", object_positions, delimiter=",")
+    # np.savetxt("SimData/radar_measurements.csv", radar_measurements, delimiter=",")
+    # np.savetxt("SimData/radar_converted_measurements.csv", radar_converted_measurements, delimiter=",")
 
-    object_positions = np.genfromtxt("object_positions.csv", delimiter=",")
-    radar_measurements = np.genfromtxt("radar_measurements.csv", delimiter=",")
-    radar_converted_measurements = np.genfromtxt("radar_converted_measurements.csv", delimiter=",")
+    object_positions = np.genfromtxt("SimData/object_positions.csv", delimiter=",")
+    radar_measurements = np.genfromtxt("SimData/radar_measurements.csv", delimiter=",")
+    radar_converted_measurements = np.genfromtxt("SimData/radar_converted_measurements.csv", delimiter=",")
 
     # Create Extended Kalman Filter instance @TODO - initialize using values obtained from simulated measurements, not real data
     initial_state = np.array([OBJECT_POSITION_X, OBJECT_POSITION_Y, FIRST_PHASE_VELOCITY, 0.0, OBJECT_HEADING_ANGLE, 0.0])
@@ -207,31 +207,28 @@ if (__name__ == "__main__"):
                   [0, ANGLE_NOISE_STDDEV**2]])
     ekf = ExtendedKalmanFilter(initial_state, initial_covariance, process_noise_cov)
 
-    estimated_states = np.zeros((radar_measurements.shape[0], 6))
-    estimated_states[0] = initial_state
+    estimated_states = np.zeros((radar_measurements.shape[0], 7))
+    estimated_states[0][1:7] = initial_state
     for i in range(1, radar_measurements.shape[0]):
         z = radar_measurements[i,1:]
         ekf.predict(MEASUREMENT_INTERVAL)
         ekf.update(z, R)
         estimated_state = ekf.get_state()
-        estimated_states[i] = estimated_state
-    np.savetxt("estimated_states.csv", estimated_states, delimiter=",")
+        estimated_states[i][0] = radar_measurements[i][0]
+        estimated_states[i][1:7] = estimated_state
+    np.savetxt("SimData/estimated_states.csv", estimated_states, delimiter=",")
 
 
     # Plot results
     plt.plot(radar_converted_measurements[:,1], radar_converted_measurements[:,2], 'o', label="Radar Measurements", markersize=0.5, color='orange')
-    plt.plot(estimated_states[:,0], estimated_states[:, 1], 'o', label="Estimated Position", markersize=1, color='red')
+    plt.plot(estimated_states[:,1], estimated_states[:, 2], 'o', label="Estimated Position", markersize=1, color='red')
     plt.plot(object_positions[:,1], object_positions[:,2], '--', label="True Position", markersize=0.1, alpha=0.7, color='blue')
 
-
-    # draw circle for second phase to show error in simulated trajectory
-    # circle = plt.Circle((495.795 + 500.0, 550), SECOND_PHASE_RADIUS, color='r', fill=False, linestyle='--', label="Circular Path")
-    # plt.gca().add_artist(circle)
     plt.xlim(0, 1000)
     plt.ylim(0, 1200)
     plt.xlabel("X Position [m]")
     plt.ylabel("Y Position [m]")
     plt.title("Object True Position and Radar Measurements")
     plt.legend()
-    plt.savefig("tracking_results.png", dpi=600)
+    plt.savefig("Plots/tracking_results.png", dpi=600)
     plt.show()
