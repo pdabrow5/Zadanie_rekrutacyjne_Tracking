@@ -191,10 +191,10 @@ def Simulation():
 if (__name__ == "__main__"):
 
     # Run simulation and overwrite data in CSV files
-    object_positions, radar_measurements, radar_converted_measurements = Simulation()
-    np.savetxt("SimData/object_positions.csv", object_positions, delimiter=",")
-    np.savetxt("SimData/radar_measurements.csv", radar_measurements, delimiter=",")
-    np.savetxt("SimData/radar_converted_measurements.csv", radar_converted_measurements, delimiter=",")
+    # object_positions, radar_measurements, radar_converted_measurements = Simulation()
+    # np.savetxt("SimData/object_positions.csv", object_positions, delimiter=",")
+    # np.savetxt("SimData/radar_measurements.csv", radar_measurements, delimiter=",")
+    # np.savetxt("SimData/radar_converted_measurements.csv", radar_converted_measurements, delimiter=",")
 
     object_positions = np.genfromtxt("SimData/object_positions.csv", delimiter=",")
     radar_measurements = np.genfromtxt("SimData/radar_measurements.csv", delimiter=",")
@@ -256,5 +256,5 @@ if (__name__ == "__main__"):
     plt.ylabel("Y Position [m]")
     plt.title("Object True Position and Radar Measurements")
     plt.legend()
-    plt.savefig("Plots/tracking_results.png", dpi=600)
+    plt.savefig("BadCase/Plots/tracking_results.png", dpi=600)
     plt.show()

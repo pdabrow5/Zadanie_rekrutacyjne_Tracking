@@ -64,6 +64,7 @@ Warto zauważyć, że model zakłada dwie stałe wartości - przyspieszenie oraz
 
 Kolejną ważną funkcją jest funkcja konwertująca estymowany stan obiektu na uzyskany pomiar.
 
-Wektor pomiaru: z = [R, alpha] 
-\vec{z} = \begin{bmatrix} R \\\ alpha \end{bmatrix},
+Wektor pomiaru: z = [R, alpha] = [sqrt(x^2 + y^2), atan(y/x)],
 gdzie R to odległość obiektu od radaru oraz aplha to azymut.
+
+
