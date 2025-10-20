@@ -1,3 +1,4 @@
+<h2>Treść zadania</h2>
 1. Napisać w skrypcie Matlabowym/Pythonowym symulację obiektu poruszającego się w trzech fazach. Pierwsza faza trwa 30 sekund i jest to ruch jednostajny ze stałą prędkością 30 km/h. Druga faza to ruch po okręgu o promieniu 500 metrów w czasie 60 sekund (prędkość pozostaje ta sama). Trzecia faza to ruch jednostajnie przyspieszony (przyspieszenie od 30 km/h do 100 km/h w czasie 10 sekund)  
 2. Wygenerować w oparciu o model poruszającego się obiektu wektor pomiarów względem radaru.  
 3. Zaimplementować estymator minimalizujący błąd.  
@@ -14,8 +15,6 @@
 Rysunek do zadania:
 ![image](TaskImg.png)
 
-
-<!-- ROZWIĄZANIE -->
 
 <h2>Rozwiązanie z opisem</h2>
 <h4>1. Symuacja ruchu obiektu</h4>
@@ -35,7 +34,10 @@ Zestaw powyższych zmiennych zdaje się być wystarczający, aby w uproszczeniu 
       alpha<sub>n</sub> = alpha<sub>n-1</sub> + omega<sub>n-1</sub>
 
 <h4>2. Wektor pomiarów względem radaru</h4>
-Zestaw danych został umieszczony w pliku CSV radar_measurements.csv
+Przykładowy zestaw danych został umieszczony w pliku CSV radar_measurements.csv
+
+Tak wygląda wizualizacja pomiarów, po przekształceniu ich do odpowiedniego układu współrzędnych:
+![image](Plots/measurements_and_real.png)
 
 <h4>3. Estymator</h4>
 W celu estymaty bierzącego stanu obiektu zastosowałem Rozszerzony Filtr Kalmana. Uznałem, że w tym przypadku znajdzie on swoje zastosowanie, ponieważ ruch obiektu da się opisać łatwym modelem dynamicznym.
@@ -67,4 +69,18 @@ Kolejną ważną funkcją jest funkcja konwertująca estymowany stan obiektu na 
 Wektor pomiaru: z = [R, alpha] = [sqrt(x^2 + y^2), atan(y/x)],
 gdzie R to odległość obiektu od radaru oraz aplha to azymut.
 
+<h4>4. Zestawienie estymaty ze stanem rzeczywistym</h4>
+W celu oceny wyników dobrałem dwa przypadki, w których algorytm wypada lepiej i gorzej. Dane symulacji oraz wykresy znajdują się w katalogach BadCase/ oraz GoodCase/
 
+Poniżej znajdują się przebiegi z "dobrego" przypadku:
+
+Wizualizacja estymaty położenia na tle prawdziwej pozycji i odczytów z radaru, po konwersji do odpowieniego układu współrzędnych:
+![image](GoodCase/Plots/tracking_results.png)
+
+Zestawienie przebiegu składowych wektora stanu w czasie:
+![image](GoodCase/Plots/states_compared.png)
+
+Co ciekawe, algorytm uznał, że obiekt jest obrócony o 180 stopni i się porusza do tyłu ;)
+
+Wyniki po "obróceniu" obiektu:
+![image](GoodCase/Plots/states_compared_adjusted.png)
