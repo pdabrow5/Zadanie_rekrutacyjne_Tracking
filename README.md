@@ -28,13 +28,13 @@ Stan obiektu opisuje kolejno 6 zmiennych:
 5. orientacja [rad]
 6. prędkość kątowa [rad/s]
 
-Zestaw powyższych zmiennych zdaje się być wystarczający, aby w uproszczeniu symulować ruch obiektu opisany w ramach zadania. Taki model ograniczony jest natomiast przez dokładność numeryczną obliczeń - w trakcie ruchu po okręgu, położenie jest wyliczane na podstawie szybkości i prędkości kątowej:
-      x<sub>n</sub> = x<sub>n-1</sub> + cos(alpha<sub>n-1</sub>) * dt
-      y<sub>n</sub> = y<sub>n-1</sub> + sin(alpha<sub>n-1</sub>) * dt
-      alpha<sub>n</sub> = alpha<sub>n-1</sub> + omega<sub>n-1</sub>
+Zestaw powyższych zmiennych zdaje się być wystarczający, aby w uproszczeniu symulować ruch obiektu opisany w ramach zadania. Taki model ograniczony jest natomiast przez dokładność numeryczną obliczeń - w trakcie ruchu po okręgu, położenie jest wyliczane na podstawie szybkości i prędkości kątowej: <br>
+      x<sub>n</sub> = x<sub>n-1</sub> + cos(alpha<sub>n-1</sub>) * dt <br>
+      y<sub>n</sub> = y<sub>n-1</sub> + sin(alpha<sub>n-1</sub>) * dt <br>
+      alpha<sub>n</sub> = alpha<sub>n-1</sub> + omega<sub>n-1</sub> <br>
 
 <h4>2. Wektor pomiarów względem radaru</h4>
-Przykładowy zestaw danych został umieszczony w pliku CSV radar_measurements.csv
+Przykładowy zestaw danych został umieszczony w pliku CSV SimData/radar_measurements.csv
 
 Tak wygląda wizualizacja pomiarów, po przekształceniu ich do odpowiedniego układu współrzędnych:
 ![image](Plots/measurements_and_real.png)
