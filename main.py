@@ -33,7 +33,7 @@ SECOND_PHASE_ANGLE_SEED = - FIRST_PHASE_VELOCITY / SECOND_PHASE_RADIUS #[RAD/S]
 # Final acceleration phase
 THIRD_PHASE_END = TOTAL_TIME  #[S]
 THIRD_PHASE_START_VELOCITY = FIRST_PHASE_VELOCITY #[M/S]
-THIRD_PHASE_ANGLE_SEED = 0.0 #[RAD/S]
+THIRD_PHASE_ANGLE_SPEED = 0.0 #[RAD/S]
 THIRD_PHASE_END_VELOCITY = 100.0 * KPH_TO_MPS #[M/S]
 THIRD_PHASE_ACCELERATION = (THIRD_PHASE_END_VELOCITY - THIRD_PHASE_START_VELOCITY) / (THIRD_PHASE_END - SECOND_PHASE_END) #[M/S^2]
 
@@ -42,12 +42,19 @@ OBJECT_POSITION_X = 500.0  #[M]
 OBJECT_POSITION_Y = 300.0  #[M]
 OBJECT_HEADING_ANGLE = atan2(OBJECT_POSITION_Y, OBJECT_POSITION_X) + (180.0 - 120.0) * DEG_TO_RAD #[RAD]
 
-# Radar parameters
-RADAR_POSITION_X = 0.0  #[M]
-RADAR_POSITION_Y = 0.0  #[M]
-DISTANCE_NOISE_STDDEV = 2.0  #[M]
-ANGLE_NOISE_STDDEV = 3.0 * DEG_TO_RAD  #[RAD]
-MEASUREMENT_INTERVAL = 0.060  #[S]
+# Radar 1 parameters
+RADAR_1_POSITION_X = 0.0  #[M]
+RADAR_1_POSITION_Y = 0.0  #[M]
+RADAR_1_DISTANCE_NOISE_STDDEV = 2.0  #[M]
+RADAR_1_ANGLE_NOISE_STDDEV = 3.0 * DEG_TO_RAD  #[RAD]
+RADAR_1_MEASUREMENT_INTERVAL = 0.060  #[S]
+
+# Radar 2 parameters
+RADAR_2_POSITION_X = 1000.0  #[M]
+RADAR_2_POSITION_Y = 0.0  #[M]
+RADAR_2_DISTANCE_NOISE_STDDEV = 2.0  #[M]
+RADAR_2_ANGLE_NOISE_STDDEV = 3.0 * DEG_TO_RAD  #[RAD]
+RADAR_2_MEASUREMENT_INTERVAL = 0.060  #[S]
 
 
 # EKF settings
@@ -80,7 +87,7 @@ class MovingObject:
         self.angular_velocity = angular_velocity
 
     def update(self, time):
-        # Due to numerical integration, small errors will accumulate over time
+        # Due to a numerical integration, small errors will accumulate over time
         # Error can be observed especially during circular motion,
         # trajectory will not be a perfect circle, however I decided to keep it simple for this task
         self.pos_x += self.velocity * np.cos(self.heading_angle) * time
@@ -118,6 +125,8 @@ class Radar:
         self.pos_y = pos_y
         self.distance_noise_stddev = distance_noise_stddev
         self.angle_noise_stddev = angle_noise_stddev
+        self.covariance_matrix = np.array([[distance_noise_stddev**2, 0],
+                                       [0, angle_noise_stddev**2]])
 
     def measure(self, moving_object):
         obj_x, obj_y = moving_object.get_position()
@@ -132,6 +141,18 @@ class Radar:
 
         return noisy_distance, noisy_angle
     
+    def getAbsolutePosition(self, distance, angle):
+        return self.pos_x + distance * np.cos(angle), self.pos_y + distance * np.sin(angle)
+
+    def getAbsolutePositionCovariance(self, distance, angle):
+        H = np.zeros((2, 2))
+        H[0,0] = np.cos(angle)
+        H[0,1] = distance * -np.sin(angle)
+        H[1,0] = np.sin(angle)
+        H[1,1] = distance * np.cos(angle)
+        result = H @ self.covariance_matrix @ H.T
+        return result
+
 def Simulation():
     curr_step = 0
     moving_object = MovingObject(OBJECT_POSITION_X,
@@ -140,13 +161,19 @@ def Simulation():
                                 0.0,
                                 OBJECT_HEADING_ANGLE,
                                 0.0)
-    radar = Radar(RADAR_POSITION_X,
-                  RADAR_POSITION_Y,
-                  DISTANCE_NOISE_STDDEV,
-                  ANGLE_NOISE_STDDEV)
+    radar_1 = Radar(RADAR_1_POSITION_X,
+                  RADAR_1_POSITION_Y,
+                  RADAR_1_DISTANCE_NOISE_STDDEV,
+                  RADAR_1_ANGLE_NOISE_STDDEV)
+    radar_2 = Radar(RADAR_2_POSITION_X,
+                  RADAR_2_POSITION_Y,
+                  RADAR_2_DISTANCE_NOISE_STDDEV,
+                  RADAR_2_ANGLE_NOISE_STDDEV)
     object_positions = np.zeros((TOTAL_STEPS, 7))
-    radar_measurements = np.zeros((int(TOTAL_TIME / MEASUREMENT_INTERVAL) + 1, 3))
-    radar_converted_measurements = np.zeros((int(TOTAL_TIME / MEASUREMENT_INTERVAL) + 1, 3))
+    RADAR_1_measurements = np.zeros((int(TOTAL_TIME / RADAR_1_MEASUREMENT_INTERVAL) + 1, 3))
+    RADAR_1_converted_measurements = np.zeros((int(TOTAL_TIME / RADAR_1_MEASUREMENT_INTERVAL) + 1, 3))
+    RADAR_2_measurements = np.zeros((int(TOTAL_TIME / RADAR_2_MEASUREMENT_INTERVAL) + 1, 3))
+    RADAR_2_converted_measurements = np.zeros((int(TOTAL_TIME / RADAR_2_MEASUREMENT_INTERVAL) + 1, 3))
 
     while (curr_step < TOTAL_STEPS):
         curr_time = START_TIME + curr_step * TIME_STEP
@@ -170,48 +197,72 @@ def Simulation():
         elif (curr_time <= THIRD_PHASE_END):
             # Third phase: acceleration
             moving_object.set_acceleration(THIRD_PHASE_ACCELERATION)
-            moving_object.set_angular_velocity(THIRD_PHASE_ANGLE_SEED)
+            moving_object.set_angular_velocity(THIRD_PHASE_ANGLE_SPEED)
         
         # Update object position
         moving_object.update(TIME_STEP)
 
-        # Measure with radar at intervals
-        if (curr_step % int((MEASUREMENT_INTERVAL / TIME_STEP)) == 0):
-            radar_measurement_index = int(curr_step / int((MEASUREMENT_INTERVAL / TIME_STEP)))
-            distance, angle = radar.measure(moving_object)
-            radar_measurements[radar_measurement_index] = [curr_time,distance, angle]
-            radar_converted_measurements[radar_measurement_index] = [
+        # Measure with radars at intervals
+        if (curr_step % int((RADAR_1_MEASUREMENT_INTERVAL / TIME_STEP)) == 0):
+            RADAR_1_measurement_index = int(curr_step / int((RADAR_1_MEASUREMENT_INTERVAL / TIME_STEP)))
+            distance, angle = radar_1.measure(moving_object)
+            RADAR_1_measurements[RADAR_1_measurement_index] = [curr_time,distance, angle]
+            x, y = radar_1.getAbsolutePosition(distance, angle)
+            RADAR_1_converted_measurements[RADAR_1_measurement_index] = [
                 curr_time,
-                distance * np.cos(angle),
-                distance * np.sin(angle)
+                x,
+                y
+            ]
+        if (curr_step % int((RADAR_2_MEASUREMENT_INTERVAL / TIME_STEP)) == 0):
+            RADAR_2_measurement_index = int(curr_step / int((RADAR_2_MEASUREMENT_INTERVAL / TIME_STEP)))
+            distance, angle = radar_2.measure(moving_object)
+            RADAR_2_measurements[RADAR_2_measurement_index] = [curr_time,distance, angle]
+            x, y = radar_2.getAbsolutePosition(distance, angle)
+            RADAR_2_converted_measurements[RADAR_2_measurement_index] = [
+                curr_time,
+                x,
+                y
             ]
         curr_step += 1
-    return object_positions, radar_measurements, radar_converted_measurements
+    return object_positions, RADAR_1_measurements, RADAR_1_converted_measurements, RADAR_2_measurements, RADAR_2_converted_measurements
     
 if (__name__ == "__main__"):
 
     # Run simulation and overwrite data in CSV files
-    # object_positions, radar_measurements, radar_converted_measurements = Simulation()
-    # np.savetxt("SimData/object_positions.csv", object_positions, delimiter=",")
-    # np.savetxt("SimData/radar_measurements.csv", radar_measurements, delimiter=",")
-    # np.savetxt("SimData/radar_converted_measurements.csv", radar_converted_measurements, delimiter=",")
+    object_positions, RADAR_1_measurements, RADAR_1_converted_measurements, RADAR_2_measurements, RADAR_2_converted_measurements = Simulation()
+    np.savetxt("SimData/TwoRadars/object_positions.csv", object_positions, delimiter=",")
+    np.savetxt("SimData/TwoRadars/RADAR_1_measurements.csv", RADAR_1_measurements, delimiter=",")
+    np.savetxt("SimData/TwoRadars/RADAR_1_converted_measurements.csv", RADAR_1_converted_measurements, delimiter=",")
+    np.savetxt("SimData/TwoRadars/RADAR_2_measurements.csv", RADAR_2_measurements, delimiter=",")
+    np.savetxt("SimData/TwoRadars/RADAR_2_converted_measurements.csv", RADAR_2_converted_measurements, delimiter=",")
 
-    object_positions = np.genfromtxt("SimData/object_positions.csv", delimiter=",")
-    radar_measurements = np.genfromtxt("SimData/radar_measurements.csv", delimiter=",")
-    radar_converted_measurements = np.genfromtxt("SimData/radar_converted_measurements.csv", delimiter=",")
+    object_positions = np.genfromtxt("SimData/TwoRadars/object_positions.csv", delimiter=",")
+    RADAR_1_measurements = np.genfromtxt("SimData/TwoRadars/RADAR_1_measurements.csv", delimiter=",")
+    RADAR_1_converted_measurements = np.genfromtxt("SimData/TwoRadars/RADAR_1_converted_measurements.csv", delimiter=",")
+    RADAR_2_measurements = np.genfromtxt("SimData/TwoRadars/RADAR_2_measurements.csv", delimiter=",")
+    RADAR_2_converted_measurements = np.genfromtxt("SimData/TwoRadars/RADAR_2_converted_measurements.csv", delimiter=",")
+
+    radar_1 = Radar(RADAR_1_POSITION_X,
+                  RADAR_1_POSITION_Y,
+                  RADAR_1_DISTANCE_NOISE_STDDEV,
+                  RADAR_1_ANGLE_NOISE_STDDEV)
+    radar_2 = Radar(RADAR_2_POSITION_X,
+                  RADAR_2_POSITION_Y,
+                  RADAR_2_DISTANCE_NOISE_STDDEV,
+                  RADAR_2_ANGLE_NOISE_STDDEV)
 
     # EKF initialisation based on INIT_N first measurements
-    x = np.average(radar_converted_measurements[0:INIT_N, 1])
-    y = np.average(radar_converted_measurements[0:INIT_N, 2])
-    vx,c = np.polyfit(radar_converted_measurements[0:INIT_N, 0], radar_converted_measurements[0:INIT_N, 1], 1)
-    vy,c = np.polyfit(radar_converted_measurements[0:INIT_N, 0], radar_converted_measurements[0:INIT_N, 2], 1)
+    x = np.average(RADAR_1_converted_measurements[0:INIT_N, 1])
+    y = np.average(RADAR_1_converted_measurements[0:INIT_N, 2])
+    vx,c = np.polyfit(RADAR_1_converted_measurements[0:INIT_N, 0], RADAR_1_converted_measurements[0:INIT_N, 1], 1)
+    vy,c = np.polyfit(RADAR_1_converted_measurements[0:INIT_N, 0], RADAR_1_converted_measurements[0:INIT_N, 2], 1)
     alpha = atan2(vy, vx) #we wont use vy and vx as they include too much noise
     #assume below initial values are 0 and let EKF estimate them
     v = 0.0
     a = 0.0
     omega = 0.0
 
-    # Create Extended Kalman Filter instance @TODO - initialize using values obtained from simulated measurements, not real data
+    # Create Extended Kalman Filter instance
     initial_state = np.array([x, y, v, a, alpha, omega])
     initial_covariance = np.zeros((6,6))
     initial_covariance[0,0] = SC_0_0
@@ -229,32 +280,40 @@ if (__name__ == "__main__"):
     process_noise_cov[4,4] = PNC_4_4
     process_noise_cov[5,5] = PNC_5_5
 
-    R = np.array([[DISTANCE_NOISE_STDDEV**2, 0],
-                  [0, ANGLE_NOISE_STDDEV**2]])
     ekf = ExtendedKalmanFilter(initial_state, initial_covariance, process_noise_cov)
 
-    estimated_states = np.zeros((radar_measurements.shape[0] - INIT_N, 7))
+    estimated_states = np.zeros((RADAR_1_measurements.shape[0] - INIT_N, 7))
     estimated_states[0][1:7] = initial_state
-    for i in range(1, radar_measurements.shape[0] - INIT_N):
-        z = radar_measurements[i + INIT_N,1:]
-        ekf.predict(MEASUREMENT_INTERVAL)
-        ekf.update(z, R)
+    for i in range(1, RADAR_1_measurements.shape[0] - INIT_N):
+        r_1 = RADAR_1_measurements[i + INIT_N,1]
+        alpha_1 = RADAR_1_measurements[i + INIT_N,2]
+        z_1 = radar_1.getAbsolutePosition(r_1, alpha_1)
+        R_1 = radar_1.getAbsolutePositionCovariance(r_1, alpha_1)
+        r_2 = RADAR_2_measurements[i + INIT_N,1]
+        alpha_2 = RADAR_2_measurements[i + INIT_N,2]
+        z_2 = radar_2.getAbsolutePosition(r_2, alpha_2)
+        R_2 = radar_2.getAbsolutePositionCovariance(r_2, alpha_2)
+        ekf.predict(RADAR_1_MEASUREMENT_INTERVAL)
+        ekf.update(z_1, R_1)
+        ekf.update(z_2, R_2)
         estimated_state = ekf.get_state()
-        estimated_states[i][0] = radar_measurements[i + INIT_N][0]
+        estimated_states[i][0] = RADAR_1_measurements[i + INIT_N][0]
         estimated_states[i][1:7] = estimated_state
-    np.savetxt("SimData/estimated_states.csv", estimated_states, delimiter=",")
-
+    np.savetxt("SimData/TwoRadars/estimated_states.csv", estimated_states, delimiter=",")
 
     # Plot results
-    plt.plot(radar_converted_measurements[:,1], radar_converted_measurements[:,2], 'o', label="Radar Measurements", markersize=0.5, color='orange')
+    plt.plot(RADAR_1_POSITION_X, RADAR_1_POSITION_Y, 'o', label="Radar 1 Position", markersize=10, color='orange')
+    plt.plot(RADAR_2_POSITION_X, RADAR_2_POSITION_Y, 'o', label="Radar 2 Position", markersize=10, color='green')
+    plt.plot(RADAR_1_converted_measurements[:,1], RADAR_1_converted_measurements[:,2], 'o', label="Radar_1 Measurements", markersize=0.5, color='orange')
+    plt.plot(RADAR_2_converted_measurements[:,1], RADAR_2_converted_measurements[:,2], 'o', label="Radar_2 Measurements", markersize=0.5, color='green')
     plt.plot(estimated_states[:,1], estimated_states[:, 2], 'o', label="Estimated Position", markersize=1, color='red')
     plt.plot(object_positions[:,1], object_positions[:,2], '--', label="True Position", markersize=0.1, alpha=0.7, color='blue')
 
-    plt.xlim(0, 1000)
-    plt.ylim(0, 1200)
+    plt.xlim(-50, 1050)
+    plt.ylim(-50, 1200)
     plt.xlabel("X Position [m]")
     plt.ylabel("Y Position [m]")
     plt.title("Object True Position and Radar Measurements")
     plt.legend()
-    plt.savefig("BadCase/Plots/tracking_results.png", dpi=600)
+    plt.savefig("Plots/TwoRadars/tracking_results.png", dpi=600)
     plt.show()

@@ -28,13 +28,10 @@ class ExtendedKalmanFilter:
         self.P = F @ self.P @ F.T + self.Q
 
     def update(self, z, R):
-        r = np.sqrt((self.x[0])**2 + (self.x[1])**2)
-        h = np.array([r, atan2(self.x[1], self.x[0])])
+        h = np.array([self.x[0], self.x[1]])
         H = np.zeros((2, len(self.x)))
-        H[0,0] = self.x[0] / r
-        H[0,1] = self.x[1] / r
-        H[1,0] = -self.x[1] / (r**2)
-        H[1,1] = self.x[0] / (r**2)
+        H[0,0] = 1
+        H[1,1] = 1
 
         S = H @ self.P @ H.T + R
         K = self.P @ H.T @ np.linalg.inv(S)

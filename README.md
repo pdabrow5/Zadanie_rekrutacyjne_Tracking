@@ -37,7 +37,7 @@ Zestaw powyższych zmiennych zdaje się być wystarczający, aby w uproszczeniu 
 Przykładowy zestaw danych został umieszczony w pliku CSV SimData/radar_measurements.csv
 
 Tak wygląda wizualizacja pomiarów, po przekształceniu ich do odpowiedniego układu współrzędnych:
-![image](Plots/measurements_and_real.png)
+![image](Plots/OneRadar/measurements_and_real.png)
 
 <h4>3. Estymator</h4>
 W celu estymaty bierzącego stanu obiektu zastosowałem Rozszerzony Filtr Kalmana. Uznałem, że w tym przypadku znajdzie on swoje zastosowanie, ponieważ ruch obiektu da się opisać łatwym modelem dynamicznym.
@@ -84,3 +84,32 @@ Co ciekawe, algorytm uznał, że obiekt jest obrócony o 180 stopni i się porus
 
 Wyniki po "obróceniu" obiektu:
 ![image](GoodCase/Plots/states_compared_adjusted.png)
+
+
+
+<h4>6* Dwa radary</h4>
+Filtr Kalmana, oprócz możliwości estymaty niemierzalnych wielkości, ma jedną kluczową zaletę: jest w stanie korzystać z informacji pochodzących z różnych źródeł jednocześnie.
+
+W omawianym przypadku, jeden radar o ograniczonej dokładności skutkuje adekwatnej jakości estymatą.
+
+W trakcie analizy, warto zauważyć jak wygląda rozkład losowy punktów pomiarowych - w tym przypadku pomiaru nieruchomego obiektu będą rozrzucone tworząc figurę przypominającą fragment pierścienia o promieniu R i grubości wraz z rozpiętością kątową zdefiniowanych przez dokładność pomiaru wyrażonych w postaci odchyleń standardowych.
+
+Najłatwiej przedstawić to przy pomocy symulacji. Poniższa grafika przedstawia dwie chmury punktów otrzymanych przy pomocy radarów, oraz chmurę punktów, z których każdy jest estymatą pozycji opartej o parę pomiarów: E[i] = Estimate(R_1[i], R_2[i])
+![image](Plots/fusedTwoRadars.png)
+Warto dodać, iż uwzlęgnienie w obliczeniach każdego kolejnego radaru skutkuje liniowym przyrostem złożoności obliczeniowej całości algorytmu, więc nie powinno to stanowić problemu.
+
+<h5>Symulacja i wyniki estymaty</h5>
+Do symulacji dodałem drugi radar o takich samych parametrach, natomiast co jest kluczowe, znajduje się on w innej pozycji [1000, 0].
+
+Sama implementacja Rozszerzonego Filtru Kalmana musiała ulec zmianie - wzory, tzn model pomiaru zakładał, że radar znajduje się w punkcie [0, 0]. Aby poszerzyć możliwości filtra, a jednocześnie uprościć jego konstrukcję, założyłem, że wektor pomiaru (z) oraz towarzysząca mu macierz kowariancji (R), są już odpowiednio przekonwertowane na wejściu do filtra.
+z = [x, y] R = [covXX, 0, 0, covYY]
+Konwersja oraz linearyzacja przekształcenia h(x) odbywa się poza filtrem (patrz klasa Radar, metody getAbsolute*)
+
+<h5>Wyniki</h5>
+Na wykresie naniesiono pozycje radarów oraz chmury ich punktów pomiarowych:
+
+![image](Plots/TwoRadars/tracking_results.png)
+
+Jak widać, estymata uległa znacznej poprawie. Na korzyść wypada tutaj nie tylko szybkość stabilizacji algorytmu po inicjalizacji, jak i ogólna poprawność estymaty w trakcie przebiegu.
+
+![image](Plots/TwoRadars/states_compared.png)
